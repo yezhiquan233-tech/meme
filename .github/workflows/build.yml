@@ -23,29 +23,36 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Find Android project
+      - name: Find and extract project ZIP
         shell: bash
         run: |
           set -euo pipefail
 
-          GRADLE_FILE=$(find . \
-            -type f \
+          ZIP_FILE=$(find . -type f -iname '*.zip' \
+            -not -path './.git/*' -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No project ZIP found in repository"
+            exit 1
+          fi
+
+          echo "Using ZIP: $ZIP_FILE"
+          mkdir -p src
+          unzip -q "$ZIP_FILE" -d src
+
+          GRADLE_FILE=$(find src -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -not -path '*/.gradle/*' \
-            -not -path '*/build/*' \
             -print -quit)
 
           if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: Cannot find Android project settings.gradle"
-            find . -maxdepth 4 -type f | head -100
+            echo "ERROR: ZIP does not contain an Android Gradle project"
+            find src -maxdepth 5 -type f | head -100
             exit 1
           fi
 
           GRADLE_DIR=$(dirname "$GRADLE_FILE")
           echo "GRADLE_DIR=$GRADLE_DIR" >> "$GITHUB_ENV"
-
-          echo "Found project: $GRADLE_DIR"
-          ls -la "$GRADLE_DIR"
+          echo "Project found: $GRADLE_DIR"
 
       - name: Check Gradle Wrapper
         working-directory: ${{ env.GRADLE_DIR }}

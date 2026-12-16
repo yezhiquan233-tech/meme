@@ -38,11 +38,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="./MemeVault-Android-V2.zip"
+          ZIP_FILE="./MemeVault-Android-V2.1.zip"
           if [ ! -f "$ZIP_FILE" ]; then
-            mapfile -t MATCHES < <(find . -type f -name 'MemeVault-Android-V2.zip' -not -path './.git/*')
+            mapfile -t MATCHES < <(find . -type f -name 'MemeVault-Android-V2.1.zip' -not -path './.git/*')
             if [ "${#MATCHES[@]}" -ne 1 ]; then
-              echo "ERROR: Expected exactly one V2 project ZIP."
+              echo "ERROR: Expected exactly one V2.1 project ZIP."
               find . -type f -iname '*.zip'
               exit 1
             fi

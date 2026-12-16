@@ -1,13 +1,17 @@
-name: Build Debug APK
+name: Build MemeVault V2 Debug APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,36 +27,58 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Find and extract project ZIP
+      - name: Verify build environment
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE=$(find . -type f -iname '*.zip' -not -path './.git/*' -print -quit)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: No project ZIP found in repository"
+          java -version
+          gradle --version
+
+      - name: Locate and extract project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="./MemeVault-Android-V2.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            mapfile -t MATCHES < <(find . -type f -name 'MemeVault-Android-V2.zip' -not -path './.git/*')
+            if [ "${#MATCHES[@]}" -ne 1 ]; then
+              echo "ERROR: Expected exactly one V2 project ZIP."
+              find . -type f -iname '*.zip'
+              exit 1
+            fi
+            ZIP_FILE="${MATCHES[0]}"
+          fi
+          unzip -t "$ZIP_FILE"
+          mkdir -p extracted-project
+          unzip -q "$ZIP_FILE" -d extracted-project
+          mapfile -t SETTINGS_FILES < <(find extracted-project -type f \( -name settings.gradle -o -name settings.gradle.kts \))
+          if [ "${#SETTINGS_FILES[@]}" -ne 1 ]; then
+            echo "ERROR: Expected exactly one Android project."
+            printf '%s\n' "${SETTINGS_FILES[@]}"
             exit 1
           fi
-          echo "Using ZIP: $ZIP_FILE"
-          mkdir -p src
-          unzip -q "$ZIP_FILE" -d src
-          GRADLE_FILE=$(find src -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
-          if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: ZIP does not contain settings.gradle(.kts)"
-            find src -maxdepth 5 -type f | head -100
-            exit 1
-          fi
-          GRADLE_DIR=$(dirname "$GRADLE_FILE")
-          echo "GRADLE_DIR=$GRADLE_DIR" >> "$GITHUB_ENV"
-          echo "Project found: $GRADLE_DIR"
-          ls -la "$GRADLE_DIR"
+          PROJECT_DIR="$(dirname "${SETTINGS_FILES[0]}")"
+          PROJECT_DIR="$(realpath "$PROJECT_DIR")"
+          [ -d "$PROJECT_DIR/app" ] || { echo "ERROR: Android app module is missing."; exit 1; }
+          echo "GRADLE_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build Debug APK
         working-directory: ${{ env.GRADLE_DIR }}
-        run: gradle assembleDebug --no-daemon
+        shell: bash
+        run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
+      - name: Verify APK output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="$GRADLE_DIR/app/build/outputs/apk/debug"
+          test -d "$APK_DIR"
+          find "$APK_DIR" -type f -name '*.apk'
+          find "$APK_DIR" -type f -name '*.apk' -print -quit | grep -q .
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MemeVault-Debug-APK
+          name: MemeVault-V2-Debug-APK
           path: ${{ env.GRADLE_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
